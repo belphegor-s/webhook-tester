@@ -18,9 +18,11 @@
 		// REQUEST_RETENTION_DAYS (apps/web/src/lib/config.js) in sync: it is shown on the landing and legal pages.
 		"REQUEST_RETENTION_DAYS": "7",
 	},
-	// Hourly retention cleanup (src/jobs/cleanup.js), so a request lives at most retention + 1 hour.
+	// Retention cleanup every 5 minutes (src/jobs/cleanup.js), so a request lives at most retention + 5 minutes.
+	// Runs with nothing to delete are cheap: each step is an index range scan that matches no rows.
+	// Admins can also run it on demand: POST /api/admin/cleanup (Admin view → Run cleanup now).
 	"triggers": {
-		"crons": ["17 * * * *"],
+		"crons": ["*/5 * * * *"],
 	},
 	"d1_databases": [
 		{

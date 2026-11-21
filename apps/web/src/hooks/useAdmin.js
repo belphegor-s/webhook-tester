@@ -38,6 +38,27 @@ export function useAdminOverview() {
   return { overview, loading, error, refresh: fetchOverview };
 }
 
+// Runs the retention cleanup on demand. `result` holds the last run's deleted counts per table.
+export function useAdminCleanup() {
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const run = useCallback(async () => {
+    setRunning(true);
+    try {
+      const response = await authFetch(`${API_BASE}/cleanup`, { method: 'POST' });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || 'Cleanup failed');
+      setResult(body);
+      return body;
+    } finally {
+      setRunning(false);
+    }
+  }, []);
+
+  return { run, running, result };
+}
+
 // Paginated user list with a server-side search on login/email.
 export function useAdminUsers(search) {
   const [users, setUsers] = useState([]);

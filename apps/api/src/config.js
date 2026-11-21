@@ -41,7 +41,7 @@ export const MAX_STREAMS_PER_USER = 20;
 export const STREAM_HEARTBEAT_MS = 20_000;
 export const STREAM_MAX_AGE_MS = 10 * 60 * 1000;
 
-// Data retention. Captured requests are deleted by the hourly cron (src/jobs/cleanup.js) once they are older than
+// Data retention. Captured requests are deleted by the 5-minute cron (src/jobs/cleanup.js) once they are older than
 // REQUEST_RETENTION_DAYS (var, defaults to 7). Daily stats are tiny and kept longer for charts.
 export const DEFAULT_REQUEST_RETENTION_DAYS = 7;
 export const STATS_RETENTION_DAYS = 90;

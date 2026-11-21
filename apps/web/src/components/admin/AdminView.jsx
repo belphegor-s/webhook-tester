@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { RotateCcw, Search, Users } from 'lucide-react';
-import { useAdminOverview, useAdminUsers } from '../../hooks/useAdmin';
+import { Eraser, Loader2, RotateCcw, Search, Users } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAdminCleanup, useAdminOverview, useAdminUsers } from '../../hooks/useAdmin';
+import { retentionLabel } from '../../lib/config';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Skeleton } from '../ui/Skeleton';
@@ -47,6 +49,57 @@ const useDebounced = (value, delay) => {
     return () => clearTimeout(t);
   }, [value, delay]);
   return debounced;
+};
+
+const CLEANUP_STEPS = [
+  ['requests', 'requests'],
+  ['stats', 'daily stats'],
+  ['sessions', 'expired sessions'],
+  ['test_requests', 'test requests'],
+];
+
+const describeCleanup = (result) => {
+  const parts = CLEANUP_STEPS.map(([key, label]) => {
+    const value = result[key];
+    return value === 'failed' ? `${label} failed` : `${number.format(value ?? 0)} ${label}`;
+  });
+  return `Deleted ${parts.join(', ')} in ${number.format(result.duration_ms ?? 0)} ms`;
+};
+
+// Manual trigger for the retention job that otherwise runs every 5 minutes.
+const CleanupPanel = ({ retentionDays, onDone }) => {
+  const { run, running, result } = useAdminCleanup();
+
+  const handleRun = async () => {
+    try {
+      const r = await run();
+      const failed = CLEANUP_STEPS.some(([key]) => r[key] === 'failed');
+      (failed ? toast.error : toast.success)(failed ? 'Cleanup finished with errors' : 'Cleanup finished');
+      onDone?.();
+    } catch (err) {
+      toast.error(err.message || 'Cleanup failed');
+    }
+  };
+
+  return (
+    <section aria-label="Data retention" className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="min-w-0">
+        <h2 className="text-sm font-medium">Data retention</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Requests older than {retentionDays ? retentionLabel(retentionDays) : '…'} are deleted every 5 minutes, along with daily stats older than 90 days and expired sessions.
+        </p>
+        {result && (
+          <p className="mt-2 text-xs text-muted-foreground" role="status">
+            Last manual run <RelativeTime value={result.ran_at} />: {describeCleanup(result)}.
+          </p>
+        )}
+      </div>
+      <Button variant="outline" size="sm" onClick={handleRun} disabled={running} className="self-start sm:self-auto">
+        {running ? <Loader2 className="animate-spin" /> : <Eraser />}
+        Run cleanup now
+      </Button>
+    </section>
+  );
 };
 
 export function AdminView({ currentUserId }) {
@@ -102,6 +155,14 @@ export function AdminView({ currentUserId }) {
         </div>
         {overview ? <RequestsChart data={overview.daily} /> : <Skeleton className="h-48 w-full" />}
       </section>
+
+      <CleanupPanel
+        retentionDays={overview?.retention_days}
+        onDone={() => {
+          refreshOverview();
+          refreshUsers();
+        }}
+      />
 
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -151,7 +151,7 @@ const privacy = {
       title: 'Retention',
       body: (
         <p>
-          Captured requests, with their headers, bodies, query parameters, IP addresses and user agents, are kept for {retentionLabel()} and then permanently deleted by an hourly cleanup job. Download
+          Captured requests, with their headers, bodies, query parameters, IP addresses and user agents, are kept for {retentionLabel()} and then permanently deleted by a cleanup job that runs every 5 minutes. Download
           them as CSV from the dashboard if you need to keep them longer. Daily request counts are kept for 90 days. Deleting a webhook immediately removes its requests and stats. Sessions end when
           you log out and expire after 30 days. Deleting your account removes everything tied to it.
         </p>

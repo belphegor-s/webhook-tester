@@ -12,7 +12,7 @@ import { parseDate } from '../../utils/parseDate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// When the hourly cleanup will remove this request (at most an hour after the retention window ends).
+// When the cleanup will remove this request (it runs every 5 minutes, so at most 5 minutes after the window ends).
 const expiryOf = (createdAt, retentionDays) => {
   const d = parseDate(createdAt);
   return isNaN(d) ? null : new Date(d.getTime() + retentionDays * DAY_MS);

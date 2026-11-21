@@ -476,7 +476,7 @@ const AuthenticatedApp = ({ user, logout }) => {
                       </span>
                       <div className="text-sm">
                         <p className="font-medium">Requests are kept for {retentionLabel(retentionDays)}</p>
-                        <p className="mt-0.5 text-muted-foreground">Older requests are deleted automatically every hour and can&apos;t be recovered. Download a CSV to keep a copy.</p>
+                        <p className="mt-0.5 text-muted-foreground">Older requests are deleted automatically within minutes and can&apos;t be recovered. Download a CSV to keep a copy.</p>
                       </div>
                     </div>
                     <Button variant="outline" size="sm" onClick={() => handleExport(current)} disabled={exporting} className="self-start sm:self-auto">

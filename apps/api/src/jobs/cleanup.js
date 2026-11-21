@@ -15,8 +15,9 @@ const deleteInBatches = async (DB, table, where, binds) => {
 	return deleted;
 };
 
-// Runs from the cron trigger in wrangler.jsonc. Each step is independent so one failure doesn't skip the rest.
-export const runCleanup = async (env) => {
+// Runs from the cron trigger in wrangler.jsonc and from POST /api/admin/cleanup. Each step is independent so one
+// failure doesn't skip the rest. Overlapping runs are harmless: deletes are idempotent.
+export const runCleanup = async (env, trigger = 'cron') => {
 	const { DB } = env;
 	const days = retentionDays(env);
 	const steps = {
@@ -26,7 +27,8 @@ export const runCleanup = async (env) => {
 		sessions: () => deleteInBatches(DB, 'sessions', `expires_at <= datetime('now')`, []),
 	};
 
-	const result = { retention_days: days };
+	const started = Date.now();
+	const result = { trigger, retention_days: days };
 	for (const [name, run] of Object.entries(steps)) {
 		try {
 			result[name] = await run();
@@ -35,6 +37,8 @@ export const runCleanup = async (env) => {
 			result[name] = 'failed';
 		}
 	}
+	result.duration_ms = Date.now() - started;
+	result.ran_at = new Date().toISOString();
 	console.log('cleanup', JSON.stringify(result));
 	return result;
 };

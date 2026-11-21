@@ -37,7 +37,7 @@ const request = {
 
 const page = (data, total) => ({ data, total, totalPages: Math.ceil(total / 50), limit: 50, offset: 0 });
 
-const retention = `Requests are kept for ${REQUEST_RETENTION_DAYS} days, then deleted by an hourly cleanup.`;
+const retention = `Requests are kept for ${REQUEST_RETENTION_DAYS} days, then deleted by a cleanup that runs every 5 minutes.`;
 
 const paginationParams = [
   { name: 'limit', in: 'query', type: 'integer', desc: 'Items per page, 1 to 100. Defaults to 50.' },

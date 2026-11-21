@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { errorResponse, jsonResponse } from '../lib/http.js';
 import { paginated, parsePagination } from '../lib/pagination.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { retentionDays } from '../config.js';
+import { runCleanup } from '../jobs/cleanup.js';
 import { countUsers, getDailyRequests, getTotals, listUsers } from '../db/admin.js';
 
 // Mounted under /api/admin. Read-only, platform-wide. Non-admins get 404 so the surface isn't advertised.
@@ -25,7 +27,7 @@ const fillDays = (rows, days) => {
 admin.get('/overview', async (c) => {
 	try {
 		const [totals, daily] = await Promise.all([getTotals(c.env.DB), getDailyRequests(c.env.DB, DAILY_DAYS)]);
-		return jsonResponse({ totals, daily: fillDays(daily, DAILY_DAYS) });
+		return jsonResponse({ totals, daily: fillDays(daily, DAILY_DAYS), retention_days: retentionDays(c.env) });
 	} catch (err) {
 		console.error('admin overview', err);
 		return errorResponse('Failed to load overview', 500);
@@ -41,6 +43,17 @@ admin.get('/users', async (c) => {
 	} catch (err) {
 		console.error('admin users', err);
 		return errorResponse('Failed to load users', 500);
+	}
+});
+
+// Runs the retention cleanup now instead of waiting for the next 5-minute cron. Returns the deleted counts per table.
+admin.post('/cleanup', async (c) => {
+	try {
+		const result = await runCleanup(c.env, `manual:${c.get('user').login}`);
+		return jsonResponse(result);
+	} catch (err) {
+		console.error('admin cleanup', err);
+		return errorResponse('Cleanup failed', 500);
 	}
 });
 

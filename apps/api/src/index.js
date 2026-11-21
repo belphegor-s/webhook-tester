@@ -47,6 +47,6 @@ app.onError((err) => {
 export { RealtimeHub } from './realtime/hub.js';
 export default {
 	fetch: app.fetch,
-	// Cron trigger (wrangler.jsonc): deletes requests past the retention window, old stats and expired sessions.
-	scheduled: (_controller, env, ctx) => ctx.waitUntil(runCleanup(env)),
+	// Cron trigger (wrangler.jsonc, every 5 minutes): deletes requests past the retention window, old stats and expired sessions.
+	scheduled: (_controller, env, ctx) => ctx.waitUntil(runCleanup(env, 'cron')),
 };
