@@ -45,8 +45,10 @@ export function useRequests(webhookEndpoint, { poll = true } = {}) {
       return;
     }
 
+    // Background tabs skip ticks: every poll is a D1 query, and nobody is looking.
     pollingInterval.current = setInterval(() => {
-      fetchRequests(false);
+      if (document.hidden) return;
+      fetchRequests(false).catch(() => {});
     }, 5000);
 
     return () => {

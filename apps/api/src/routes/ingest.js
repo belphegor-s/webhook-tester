@@ -3,7 +3,6 @@ import { DASHBOARD_PATH, appUrl } from '../config.js';
 import { errorResponse, jsonResponse } from '../lib/http.js';
 import { findWebhookByEndpoint } from '../db/webhooks.js';
 import { insertRequest } from '../db/requests.js';
-import { recordSuccess } from '../db/stats.js';
 import { publish } from '../lib/realtime.js';
 
 // Public delivery endpoint, mounted under /webhook
@@ -42,7 +41,6 @@ ingest.all('/:endpoint', async (c) => {
 			userAgent: c.req.header('User-Agent') || 'unknown',
 			responseTime,
 		});
-		await recordSuccess(DB, webhook.id, new Date().toISOString().split('T')[0]);
 		publish(c, webhook.user_id, { type: 'request', webhook_id: webhook.id, endpoint: webhook.endpoint, request_id: requestId });
 
 		return jsonResponse({

@@ -1,4 +1,5 @@
-// Platform-wide reads for the admin view. Never used by tenant routes.
+// Platform-wide reads for the admin view. Never used by tenant routes. Request totals come from the webhooks
+// counters; only requests_24h touches webhook_requests, as an index range over the last day.
 
 export const getTotals = (DB) =>
 	DB.prepare(
@@ -8,7 +9,7 @@ export const getTotals = (DB) =>
 			(SELECT COUNT(*) FROM users WHERE created_at >= datetime('now', '-7 days')) AS new_users_7d,
 			(SELECT COUNT(*) FROM webhooks) AS webhooks,
 			(SELECT COUNT(*) FROM webhooks WHERE user_id IS NULL) AS unowned_webhooks,
-			(SELECT COUNT(*) FROM webhook_requests) AS requests,
+			(SELECT COALESCE(SUM(request_count), 0) FROM webhooks) AS requests,
 			(SELECT COUNT(*) FROM webhook_requests WHERE created_at >= datetime('now', '-1 day')) AS requests_24h,
 			(SELECT COUNT(*) FROM api_keys) AS api_keys,
 			(SELECT COUNT(*) FROM sessions WHERE expires_at > datetime('now')) AS active_sessions
@@ -47,8 +48,8 @@ export const listUsers = async (DB, search, { limit, offset }) => {
 		SELECT
 			u.id, u.login, u.name, u.email, u.avatar_url, u.created_at, u.last_login_at,
 			(SELECT COUNT(*) FROM webhooks w WHERE w.user_id = u.id) AS webhooks,
-			(SELECT COUNT(*) FROM webhook_requests r JOIN webhooks w ON w.id = r.webhook_id WHERE w.user_id = u.id) AS requests,
-			(SELECT MAX(r.created_at) FROM webhook_requests r JOIN webhooks w ON w.id = r.webhook_id WHERE w.user_id = u.id) AS last_request,
+			(SELECT COALESCE(SUM(w.request_count), 0) FROM webhooks w WHERE w.user_id = u.id) AS requests,
+			(SELECT MAX(w.last_request_at) FROM webhooks w WHERE w.user_id = u.id) AS last_request,
 			(SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS api_keys
 		FROM users u
 		${USER_FILTER}

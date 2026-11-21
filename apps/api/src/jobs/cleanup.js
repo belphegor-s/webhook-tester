@@ -15,13 +15,39 @@ const deleteInBatches = async (DB, table, where, binds) => {
 	return deleted;
 };
 
+// Deletes expired requests in batches and takes each batch off the owning webhooks' request_count.
+// RETURNING gives exactly the rows removed, so the counters stay right even if a run stops part-way.
+const deleteExpiredRequests = async (DB, days) => {
+	// One absolute cutoff for the whole run.
+	const cutoff = new Date(Date.now() - days * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+	let deleted = 0;
+	for (let i = 0; i < CLEANUP_MAX_BATCHES; i++) {
+		const { results } = await DB.prepare(
+			`DELETE FROM webhook_requests WHERE id IN (SELECT id FROM webhook_requests WHERE created_at < ? LIMIT ?) RETURNING webhook_id`,
+		)
+			.bind(cutoff, CLEANUP_BATCH_SIZE)
+			.all();
+		if (!results.length) break;
+
+		const perWebhook = new Map();
+		for (const { webhook_id: id } of results) perWebhook.set(id, (perWebhook.get(id) ?? 0) + 1);
+		await DB.batch(
+			[...perWebhook].map(([id, n]) => DB.prepare(`UPDATE webhooks SET request_count = MAX(request_count - ?, 0) WHERE id = ?`).bind(n, id)),
+		);
+
+		deleted += results.length;
+		if (results.length < CLEANUP_BATCH_SIZE) break;
+	}
+	return deleted;
+};
+
 // Runs from the cron trigger in wrangler.jsonc and from POST /api/admin/cleanup. Each step is independent so one
 // failure doesn't skip the rest. Overlapping runs are harmless: deletes are idempotent.
 export const runCleanup = async (env, trigger = 'cron') => {
 	const { DB } = env;
 	const days = retentionDays(env);
 	const steps = {
-		requests: () => deleteInBatches(DB, 'webhook_requests', `created_at < datetime('now', ?)`, [`-${days} days`]),
+		requests: () => deleteExpiredRequests(DB, days),
 		test_requests: () => deleteInBatches(DB, 'test_requests', `created_at < datetime('now', ?)`, [`-${days} days`]),
 		stats: () => deleteInBatches(DB, 'webhook_stats', `date < date('now', ?)`, [`-${STATS_RETENTION_DAYS} days`]),
 		sessions: () => deleteInBatches(DB, 'sessions', `expires_at <= datetime('now')`, []),

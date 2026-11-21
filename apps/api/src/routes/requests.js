@@ -5,7 +5,7 @@ import { paginated, parsePagination } from '../lib/pagination.js';
 import { sanitizeRequest } from '../lib/sanitize.js';
 import { CSV_BOM, csvRow } from '../lib/csv.js';
 import { findUserWebhookByEndpoint } from '../db/webhooks.js';
-import { countRequests, listRequests, listRequestsPage } from '../db/requests.js';
+import { listRequests, listRequestsPage } from '../db/requests.js';
 
 // Mounted under /api/webhooks/:endpoint/requests
 const requests = new Hono();
@@ -16,7 +16,9 @@ requests.get('/', async (c) => {
 		const webhook = await findUserWebhookByEndpoint(c.env.DB, c.get('user').id, c.req.param('endpoint'));
 		if (!webhook) return errorResponse('Webhook not found', 404);
 
-		const [total, rows] = await Promise.all([countRequests(c.env.DB, webhook.id), listRequests(c.env.DB, webhook.id, page)]);
+		// The stored counter, not COUNT(*): the dashboard polls this, and counting read every row of the webhook.
+		const total = webhook.request_count ?? 0;
+		const rows = await listRequests(c.env.DB, webhook.id, page);
 		return jsonResponse({ ...paginated(rows.map(sanitizeRequest), total, page), retention_days: retentionDays(c.env) });
 	} catch (err) {
 		console.error('list requests', err);
@@ -44,7 +46,7 @@ requests.get('/export.csv', async (c) => {
 	try {
 		webhook = await findUserWebhookByEndpoint(DB, c.get('user').id, c.req.param('endpoint'));
 		if (!webhook) return errorResponse('Webhook not found', 404);
-		total = await countRequests(DB, webhook.id);
+		total = webhook.request_count ?? 0;
 	} catch (err) {
 		console.error('export requests', err);
 		return errorResponse('Failed to export webhook requests', 500);

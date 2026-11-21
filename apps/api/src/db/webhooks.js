@@ -1,3 +1,5 @@
+// request_count / last_request_at are maintained counters (migration 0004): never COUNT webhook_requests on a
+// hot path, it reads every stored row.
 // Every dashboard/API query is scoped to the owning user. Only ingest looks webhooks up globally (findWebhookByEndpoint).
 
 export const countWebhooks = async (DB, userId) => {
@@ -8,12 +10,10 @@ export const countWebhooks = async (DB, userId) => {
 export const listWebhooks = async (DB, userId, { limit, offset }) => {
 	const { results } = await DB.prepare(
 		`
-		SELECT w.*, COUNT(wr.id) AS total_requests, MAX(wr.created_at) AS last_request
-		FROM webhooks w
-		LEFT JOIN webhook_requests wr ON w.id = wr.webhook_id
-		WHERE w.user_id = ?
-		GROUP BY w.id
-		ORDER BY w.created_at DESC
+		SELECT *, request_count AS total_requests, last_request_at AS last_request
+		FROM webhooks
+		WHERE user_id = ?
+		ORDER BY created_at DESC
 		LIMIT ? OFFSET ?
 		`,
 	)
