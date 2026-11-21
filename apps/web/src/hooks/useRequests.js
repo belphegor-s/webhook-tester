@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { authFetch } from '../lib/auth';
+import { REQUEST_RETENTION_DAYS } from '../lib/config';
 
 const API_BASE = '/api';
 
@@ -10,6 +11,7 @@ export function useRequests(webhookEndpoint, { poll = true } = {}) {
   const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(0);
   const [limit] = useState(20);
+  const [retentionDays, setRetentionDays] = useState(REQUEST_RETENTION_DAYS);
 
   const pollingInterval = useRef(null);
 
@@ -24,6 +26,7 @@ export function useRequests(webhookEndpoint, { poll = true } = {}) {
       const data = await response.json();
       setRequests(data?.data ?? []);
       setTotalPages(data?.totalPages ?? 0);
+      if (data?.retention_days > 0) setRetentionDays(data.retention_days);
     } catch (error) {
       console.error('Failed to fetch requests:', error);
       throw error;
@@ -58,5 +61,6 @@ export function useRequests(webhookEndpoint, { poll = true } = {}) {
     page,
     setPage,
     fetchRequests,
+    retentionDays,
   };
 }

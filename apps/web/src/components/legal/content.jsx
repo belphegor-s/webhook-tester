@@ -1,7 +1,8 @@
 import { List } from './List';
+import { retentionLabel } from '../../lib/config';
 
 export const CONTACT_EMAIL = 'hello@ayushsharma.me';
-export const LEGAL_UPDATED = 'September 25, 2026';
+export const LEGAL_UPDATED = 'November 21, 2026';
 
 const terms = {
   path: '/terms',
@@ -150,8 +151,9 @@ const privacy = {
       title: 'Retention',
       body: (
         <p>
-          Data stays until you delete it. Deleting a webhook permanently removes its requests and stats. Sessions end when you log out and expire after 30 days. Deleting your account removes everything
-          tied to it.
+          Captured requests, with their headers, bodies, query parameters, IP addresses and user agents, are kept for {retentionLabel()} and then permanently deleted by an hourly cleanup job. Download
+          them as CSV from the dashboard if you need to keep them longer. Daily request counts are kept for 90 days. Deleting a webhook immediately removes its requests and stats. Sessions end when
+          you log out and expire after 30 days. Deleting your account removes everything tied to it.
         </p>
       ),
     },

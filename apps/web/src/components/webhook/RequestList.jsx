@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Clock, Globe, Radio, User, CalendarClock } from 'lucide-react';
+import { ChevronDown, Clock, Globe, Radio, User, CalendarClock, Hourglass } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { Skeleton } from '../ui/Skeleton';
 import { CopyButton } from '../ui/CopyButton';
@@ -8,6 +8,15 @@ import { formatUserDate } from '../../utils/formatUserDate';
 import { formatRelative } from '../../utils/formatRelative';
 import { formatPayload, isEmptyPayload } from '../../utils/formatPayload';
 import { cn } from '../../lib/utils';
+import { parseDate } from '../../utils/parseDate';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// When the hourly cleanup will remove this request (at most an hour after the retention window ends).
+const expiryOf = (createdAt, retentionDays) => {
+  const d = parseDate(createdAt);
+  return isNaN(d) ? null : new Date(d.getTime() + retentionDays * DAY_MS);
+};
 
 // Syntax highlighting is only needed for the empty-state snippet or an expanded request, so load it on demand.
 const CodeBlock = lazy(() => import('../ui/CodeBlock').then((m) => ({ default: m.CodeBlock })));
@@ -36,25 +45,35 @@ const MetaItem = ({ icon: Icon, label, children, className }) => (
   </div>
 );
 
-const RequestDetails = ({ request }) => {
+const RequestDetails = ({ request, retentionDays }) => {
   const [tab, setTab] = useState('body');
   const payloads = Object.fromEntries(TABS.map(({ key }) => [key, formatPayload(request[key])]));
   const current = payloads[tab];
   const empty = isEmptyPayload(current);
+  const expires = expiryOf(request.created_at, retentionDays);
 
   return (
     <div className="space-y-4 border-t bg-subtle px-3 py-4 sm:px-5 sm:py-5">
-      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
         <MetaItem icon={Globe} label="IP address">
           <span className="font-mono">{request.ip_address || '-'}</span>
         </MetaItem>
         <MetaItem icon={Clock} label="Response time">
           <span className="tabular-nums">{request.response_time ? `${request.response_time} ms` : '-'}</span>
         </MetaItem>
-        <MetaItem icon={CalendarClock} label="Received" className="min-[360px]:col-span-2 lg:col-span-1">
+        <MetaItem icon={CalendarClock} label="Received">
           {formatUserDate(request.created_at)}
         </MetaItem>
-        <MetaItem icon={User} label="User agent" className="min-[360px]:col-span-2 lg:col-span-3">
+        <MetaItem icon={Hourglass} label="Auto-deletes">
+          {expires ? (
+            <time dateTime={expires.toISOString()} title={formatUserDate(expires.toISOString())}>
+              {expires.getTime() <= Date.now() ? 'any moment now' : formatRelative(expires.toISOString())}
+            </time>
+          ) : (
+            '-'
+          )}
+        </MetaItem>
+        <MetaItem icon={User} label="User agent" className="min-[360px]:col-span-2 lg:col-span-4">
           <span className="font-mono">{request.user_agent || '-'}</span>
         </MetaItem>
       </div>
@@ -95,7 +114,7 @@ const RequestDetails = ({ request }) => {
   );
 };
 
-const RequestRow = ({ request, expanded, onToggle }) => {
+const RequestRow = ({ request, expanded, onToggle, retentionDays }) => {
   const method = request.method?.toUpperCase() || '-';
   return (
     <li className="border-b last:border-b-0">
@@ -131,7 +150,7 @@ const RequestRow = ({ request, expanded, onToggle }) => {
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-hidden"
           >
-            <RequestDetails request={request} />
+            <RequestDetails request={request} retentionDays={retentionDays} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -166,7 +185,7 @@ export const RequestListSkeleton = () => (
   </div>
 );
 
-export const RequestList = ({ requests, url }) => {
+export const RequestList = ({ requests, url, retentionDays }) => {
   const [expanded, setExpanded] = useState({});
   const toggle = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
@@ -196,7 +215,7 @@ export const RequestList = ({ requests, url }) => {
       <HeaderRow />
       <ul>
         {requests.map((request) => (
-          <RequestRow key={request.id} request={request} expanded={!!expanded[request.id]} onToggle={() => toggle(request.id)} />
+          <RequestRow key={request.id} request={request} retentionDays={retentionDays} expanded={!!expanded[request.id]} onToggle={() => toggle(request.id)} />
         ))}
       </ul>
     </div>

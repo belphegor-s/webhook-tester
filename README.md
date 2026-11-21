@@ -65,10 +65,26 @@ curl -N https://hooks.procd.cc/api/stream -H "x-api-key: whk_..."
 | GET | `/api/webhooks/:endpoint` | session or key |
 | PATCH, PUT, DELETE | `/api/webhooks/:id` | session or key |
 | GET | `/api/webhooks/:endpoint/requests` | session or key |
+| GET | `/api/webhooks/:endpoint/requests/export.csv` | session or key (CSV download) |
 | GET | `/api/webhooks/:id/stats` | session or key |
 | GET | `/api/stream` | session or key (SSE) |
 | GET | `/api/admin/overview`, `/api/admin/users?q=` | admin session |
 | ANY | `/webhook/:endpoint` | public (webhook secret if set) |
+
+### Data retention
+
+D1 bills rows read and written, so captured requests don't live forever.
+
+- A cron trigger (`17 * * * *`, `apps/api/wrangler.jsonc`) runs `src/jobs/cleanup.js` hourly. It deletes, in batches of 5,000:
+  - requests older than `REQUEST_RETENTION_DAYS` (var, default **7**),
+  - `webhook_stats` rows older than 90 days,
+  - expired sessions.
+  A run's counts are logged as `cleanup {...}`. Any backlog beyond 200k rows per table is finished by the next runs.
+- Users see the window in the dashboard (banner above each request list, an "Auto-deletes" time on every request, the new-webhook dialog), on the landing FAQ, the privacy policy and the API docs. Change the var **and** `REQUEST_RETENTION_DAYS` in `apps/web/src/lib/config.js` together; the dashboard banner reads the live value from the API (`retention_days`).
+- **Download CSV** (dashboard, or `GET /api/webhooks/:endpoint/requests/export.csv`) streams a webhook's stored requests newest first, up to 10,000 rows: UTF-8 with BOM, RFC 4180 quoting, credential headers redacted, formula-like cells prefixed with `'`.
+- Migration `0003` adds a `(webhook_id, created_at)` index, so listing a page (and the dashboard's 5s poll) reads one page of rows instead of scanning and sorting every request of the webhook.
+
+Test the cron locally: `npx wrangler dev --test-scheduled`, then `curl "http://localhost:8787/__scheduled?cron=17+*+*+*+*"`.
 
 ## Local development
 

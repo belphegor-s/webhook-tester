@@ -40,3 +40,20 @@ export const MAX_API_KEYS_PER_USER = 20;
 export const MAX_STREAMS_PER_USER = 20;
 export const STREAM_HEARTBEAT_MS = 20_000;
 export const STREAM_MAX_AGE_MS = 10 * 60 * 1000;
+
+// Data retention. Captured requests are deleted by the hourly cron (src/jobs/cleanup.js) once they are older than
+// REQUEST_RETENTION_DAYS (var, defaults to 7). Daily stats are tiny and kept longer for charts.
+export const DEFAULT_REQUEST_RETENTION_DAYS = 7;
+export const STATS_RETENTION_DAYS = 90;
+export const retentionDays = (env) => {
+	const n = parseInt(env?.REQUEST_RETENTION_DAYS ?? '', 10);
+	return Number.isFinite(n) && n > 0 ? n : DEFAULT_REQUEST_RETENTION_DAYS;
+};
+
+// Cleanup deletes in batches so a large backlog never turns into one long-running statement.
+export const CLEANUP_BATCH_SIZE = 5000;
+export const CLEANUP_MAX_BATCHES = 40;
+
+// CSV export: rows fetched per D1 query, and the most rows one export returns (newest first).
+export const EXPORT_CHUNK_SIZE = 500;
+export const MAX_EXPORT_ROWS = 10_000;

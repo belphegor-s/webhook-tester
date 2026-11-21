@@ -6,7 +6,7 @@ import { Badge } from '../ui/Badge';
 import { CopyButton } from '../ui/CopyButton';
 import { MethodBadge } from '../docs/MethodBadge';
 import { ENDPOINTS, KEY_ENV, LANGUAGES, snippet } from '../docs/reference';
-import { WEBHOOK_BASE } from '../../lib/config';
+import { WEBHOOK_BASE, retentionLabel } from '../../lib/config';
 import { cn } from '../../lib/utils';
 
 const CodeBlock = lazy(() => import('../ui/CodeBlock').then((m) => ({ default: m.CodeBlock })));
@@ -243,7 +243,7 @@ export const Features = ({ requests }) => (
         <Reveal className="md:col-span-2" delay={0.06}>
           <Card className="h-full p-6">
             <FeatureTitle icon={Pause}>Pause, don&apos;t delete</FeatureTitle>
-            <p className="mt-2 text-sm text-muted-foreground">Switch an endpoint off and deliveries are refused with 403 until you switch it back on. History stays put.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Switch an endpoint off and deliveries are refused with 403 until you switch it back on. Captured requests stay put until they age out.</p>
             <div className="mt-4 flex items-center justify-between rounded-md border bg-background px-2.5 py-1.5 text-xs">
               <span className="flex items-center gap-2">
                 <span className="inline-flex h-4 w-7 items-center rounded-full bg-input p-0.5">
@@ -412,7 +412,10 @@ const FAQ = [
     q: 'Why does opening my endpoint in a browser take me to the dashboard?',
     a: 'A GET to an endpoint is treated as you visiting it, so it opens that webhook in the dashboard instead of being recorded. Send POST, PUT, PATCH or DELETE to capture a request.',
   },
-  { q: 'How long is data kept?', a: 'Until you delete it. Deleting a webhook permanently removes its requests and stats along with it.' },
+  {
+    q: 'How long is data kept?',
+    a: `Captured requests are kept for ${retentionLabel()} and then deleted automatically, so download a CSV from the dashboard if you need a copy. Deleting a webhook removes its requests and stats right away.`,
+  },
   {
     q: 'Can I protect an endpoint?',
     a: 'Give it a secret. Requests whose Authorization header doesn’t contain the secret are rejected with 401. You can also switch an endpoint off, which refuses deliveries with 403.',

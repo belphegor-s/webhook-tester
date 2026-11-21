@@ -8,12 +8,29 @@ export const listRequests = async (DB, webhookId, { limit, offset }) => {
 		`
 		SELECT * FROM webhook_requests
 		WHERE webhook_id = ?
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, id DESC
 		LIMIT ? OFFSET ?
 		`,
 	)
 		.bind(webhookId, limit, offset)
 		.all();
+	return results;
+};
+
+// One keyset page for the CSV export, newest first. `after` is the last row of the previous page ({ created_at, id }).
+// Served straight from idx_webhook_requests_webhook_id_created_at, so each page reads only its own rows.
+export const listRequestsPage = async (DB, webhookId, { after, limit }) => {
+	const stmt = after
+		? DB.prepare(
+				`
+				SELECT * FROM webhook_requests
+				WHERE webhook_id = ? AND (created_at, id) < (?, ?)
+				ORDER BY created_at DESC, id DESC
+				LIMIT ?
+				`,
+			).bind(webhookId, after.created_at, after.id, limit)
+		: DB.prepare(`SELECT * FROM webhook_requests WHERE webhook_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`).bind(webhookId, limit);
+	const { results } = await stmt.all();
 	return results;
 };
 

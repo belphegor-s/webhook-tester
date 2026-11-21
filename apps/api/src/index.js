@@ -12,6 +12,7 @@ import webhooks from './routes/webhooks.js';
 import requests from './routes/requests.js';
 import stats from './routes/stats.js';
 import ingest from './routes/ingest.js';
+import { runCleanup } from './jobs/cleanup.js';
 
 const app = new Hono();
 
@@ -44,4 +45,8 @@ app.onError((err) => {
 });
 
 export { RealtimeHub } from './realtime/hub.js';
-export default app;
+export default {
+	fetch: app.fetch,
+	// Cron trigger (wrangler.jsonc): deletes requests past the retention window, old stats and expired sessions.
+	scheduled: (_controller, env, ctx) => ctx.waitUntil(runCleanup(env)),
+};

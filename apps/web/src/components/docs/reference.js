@@ -1,4 +1,4 @@
-import { WEBHOOK_BASE } from '../../lib/config';
+import { WEBHOOK_BASE, REQUEST_RETENTION_DAYS } from '../../lib/config';
 
 // Single source for the public API reference: the /docs page renders all of it and the API keys dialog lists the endpoints.
 // Text fields may wrap inline code in backticks; see <Rich> in DocsPage.
@@ -37,6 +37,8 @@ const request = {
 
 const page = (data, total) => ({ data, total, totalPages: Math.ceil(total / 50), limit: 50, offset: 0 });
 
+const retention = `Requests are kept for ${REQUEST_RETENTION_DAYS} days, then deleted by an hourly cleanup.`;
+
 const paginationParams = [
   { name: 'limit', in: 'query', type: 'integer', desc: 'Items per page, 1 to 100. Defaults to 50.' },
   { name: 'offset', in: 'query', type: 'integer', desc: 'Items to skip. Defaults to 0.' },
@@ -45,7 +47,7 @@ const paginationParams = [
 export const GROUPS = [
   { id: 'account', title: 'Account', blurb: 'Check which account a key belongs to.' },
   { id: 'webhooks', title: 'Webhooks', blurb: 'Create, list, update and delete endpoints.' },
-  { id: 'requests', title: 'Requests', blurb: 'Read the requests an endpoint has captured.' },
+  { id: 'requests', title: 'Requests', blurb: `Read or export the requests an endpoint has captured. Kept for ${REQUEST_RETENTION_DAYS} days.` },
   { id: 'stats', title: 'Stats', blurb: 'Daily request counts per webhook.' },
   { id: 'realtime', title: 'Realtime', blurb: 'Stream account events as they happen.' },
   { id: 'delivery', title: 'Delivery', blurb: 'The public URL that captures requests.' },
@@ -140,10 +142,30 @@ export const ENDPOINTS = [
     path: '/api/webhooks/{endpoint}/requests',
     title: 'List captured requests',
     summary:
-      'Returns the requests a webhook received, newest first. `headers` and `query_params` are JSON-encoded strings and `body` is the raw body. Credential headers such as `authorization` and `x-api-key` come back as `<redacted>`.',
+      'Returns the requests a webhook received, newest first. `headers` and `query_params` are JSON-encoded strings and `body` is the raw body. Credential headers such as `authorization` and `x-api-key` come back as `<redacted>`. ' +
+      retention +
+      ' `retention_days` says how many days that is.',
     params: [{ name: 'endpoint', in: 'path', type: 'string', required: true, desc: 'The endpoint slug.' }, ...paginationParams],
     example: { path: `/api/webhooks/${ENDPOINT}/requests`, query: { limit: 10 } },
-    response: { status: 200, body: page([request], 128) },
+    response: { status: 200, body: { ...page([request], 128), retention_days: REQUEST_RETENTION_DAYS } },
+  },
+  {
+    id: 'export-requests',
+    group: 'requests',
+    method: 'GET',
+    path: '/api/webhooks/{endpoint}/requests/export.csv',
+    title: 'Export requests as CSV',
+    summary:
+      "Downloads the stored requests as a UTF-8 CSV file, newest first, up to 10,000 rows. Fields follow RFC 4180, credential headers are `<redacted>`, and a cell a spreadsheet would run as a formula gets a leading `'`. `X-Total-Count`, `X-Export-Count` and `X-Export-Truncated` say how many rows were stored and returned. " +
+      retention,
+    params: [{ name: 'endpoint', in: 'path', type: 'string', required: true, desc: 'The endpoint slug.' }],
+    example: { path: `/api/webhooks/${ENDPOINT}/requests/export.csv`, download: 'requests.csv' },
+    response: {
+      status: 200,
+      contentType: 'text/csv',
+      text: `"id","received_at","method","ip_address","user_agent","response_time_ms","status_code","query_params","headers","body"
+1287,"2026-09-25T09:41:12Z","POST","203.0.113.7","Stripe/1.0",38,200,"{""source"":""stripe""}","{""content-type"":""application/json"",""authorization"":""<redacted>""}","{""type"":""invoice.paid"",""id"":""evt_1Q""}"`,
+    },
   },
   {
     id: 'get-stats',
@@ -233,7 +255,7 @@ const indent = (text, pad) => text.replace(/\n/g, `\n${pad}`);
 
 const curl = (ex) => {
   const method = ex.method ?? 'GET';
-  const lines = [`curl ${ex.stream ? '-N ' : ''}${method === 'GET' ? '' : `-X ${method} `}"${urlFor(ex)}"`];
+  const lines = [`curl ${ex.stream ? '-N ' : ''}${ex.download ? `-o ${ex.download} ` : ''}${method === 'GET' ? '' : `-X ${method} `}"${urlFor(ex)}"`];
   if (!ex.noAuth) lines.push(`-H "x-api-key: $${KEY_ENV}"`);
   if (ex.body) lines.push('-H "Content-Type: application/json"', `-d '${JSON.stringify(ex.body)}'`);
   return lines.join(' \\\n  ');
@@ -250,6 +272,14 @@ const decoder = new TextDecoder();
 for await (const chunk of res.body) {
   process.stdout.write(decoder.decode(chunk, { stream: true }));
 }`;
+  }
+  if (ex.download) {
+    return `import { writeFile } from "node:fs/promises";
+
+const res = await fetch("${urlFor(ex)}", {
+  headers: { "x-api-key": process.env.${KEY_ENV} },
+});
+await writeFile("${ex.download}", await res.text());`;
   }
   const headers = [];
   if (!ex.noAuth) headers.push(`"x-api-key": process.env.${KEY_ENV}`);
@@ -279,7 +309,8 @@ const python = (ex) => {
     args.push('stream=True');
     return `${head}\n\nwith requests.get(\n    ${args.join(',\n    ')},\n) as res:\n    for line in res.iter_lines(decode_unicode=True):\n        print(line)`;
   }
-  return `${head}\n\nres = requests.${method}(\n    ${args.join(',\n    ')},\n)\ndata = res.json()`;
+  const tail = ex.download ? `\nwith open("${ex.download}", "wb") as f:\n    f.write(res.content)` : '\ndata = res.json()';
+  return `${head}\n\nres = requests.${method}(\n    ${args.join(',\n    ')},\n)${tail}`;
 };
 
 const GENERATORS = { curl, javascript, python };

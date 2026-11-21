@@ -14,6 +14,13 @@
 		"APP_URL": "https://webhooks.procd.cc",
 		// Comma-separated verified GitHub emails with access to the admin view.
 		"ADMIN_EMAILS": "ayush2162002@gmail.com",
+		// Captured requests older than this many days are deleted by the cron below. Keep the dashboard's
+		// REQUEST_RETENTION_DAYS (apps/web/src/lib/config.js) in sync: it is shown on the landing and legal pages.
+		"REQUEST_RETENTION_DAYS": "7",
+	},
+	// Hourly retention cleanup (src/jobs/cleanup.js), so a request lives at most retention + 1 hour.
+	"triggers": {
+		"crons": ["17 * * * *"],
 	},
 	"d1_databases": [
 		{
