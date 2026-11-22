@@ -31,7 +31,10 @@ const Field = ({ label, htmlFor, hint, className, children }) => (
   </div>
 );
 
-const Select = ({ className, ...props }) => <select className={cn(fieldClasses, 'h-9 py-1 pr-8', className)} {...props} />;
+// Options get explicit popover colors: some browsers ignore color-scheme for the open list.
+const Select = ({ className, ...props }) => (
+  <select className={cn(fieldClasses, 'h-9 py-1 pr-8 [&_option]:bg-popover [&_option]:text-popover-foreground', className)} {...props} />
+);
 
 const describe = (exp) => `${number.format(exp.rows)} rows · ${formatBytes(exp.bytes)} · ${number.format(exp.rows_read)} D1 rows read`;
 
