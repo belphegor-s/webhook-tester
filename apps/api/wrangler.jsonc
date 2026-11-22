@@ -47,6 +47,14 @@
 			"new_sqlite_classes": ["RealtimeHub"],
 		},
 	],
+	// Export files (src/jobs/exports.js), one object per slice under data-exports/<id>/. The app deletes them when the
+	// export expires; a lifecycle rule on the bucket (README) is the backstop for anything it misses.
+	"r2_buckets": [
+		{
+			"binding": "EXPORTS",
+			"bucket_name": "webhook-tester-exports",
+		},
+	],
 	"kv_namespaces": [
 		{
 			"binding": "WEBHOOK_CACHE",

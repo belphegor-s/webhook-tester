@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
-import { RotateCcw, Plus, Loader2, ArrowLeft, Webhook, Pause, Download, Hourglass } from 'lucide-react';
+import { RotateCcw, Plus, Loader2, ArrowLeft, Webhook, Pause } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 
@@ -8,8 +8,7 @@ import { useRequests } from './hooks/useRequests';
 import { useAuth } from './hooks/useAuth';
 import { useRealtime } from './hooks/useRealtime';
 import { coalesce } from './utils/coalesce';
-import { webhookUrl, retentionLabel } from './lib/config';
-import { downloadRequestsCsv } from './lib/exportRequests';
+import { webhookUrl } from './lib/config';
 import { cn } from './lib/utils';
 
 import { Navbar } from './components/layout/Navbar';
@@ -18,6 +17,7 @@ import { Container } from './components/layout/Container';
 import { WebhookList } from './components/webhook/WebhookList';
 import { WebhookAvatar } from './components/webhook/WebhookAvatar';
 import { RequestList, RequestListSkeleton } from './components/webhook/RequestList';
+import { RetentionCard } from './components/webhook/RetentionCard';
 import { CreateWebhookModal } from './components/webhook/CreateWebhookModal';
 import { EditWebhookModal } from './components/webhook/EditWebhookModal';
 import { LoginPage } from './components/LoginPage';
@@ -220,20 +220,6 @@ const AuthenticatedApp = ({ user, logout }) => {
     const url = new URL(window.location);
     url.searchParams.set('page', newPage + 1);
     window.history.pushState({ p: newPage + 1 }, '', url);
-  };
-
-  const [exporting, setExporting] = useState(false);
-  const handleExport = async (webhook) => {
-    setExporting(true);
-    try {
-      const { exported, total, truncated } = await downloadRequestsCsv(webhook.endpoint);
-      if (truncated) showToast(`Downloaded the newest ${exported.toLocaleString()} of ${total.toLocaleString()} requests`, 'info');
-      else showToast(exported ? `Downloaded ${exported.toLocaleString()} request${exported === 1 ? '' : 's'}` : 'Downloaded an empty CSV: no requests stored yet', 'success');
-    } catch (err) {
-      showToast(err.message || 'Export failed', 'error');
-    } finally {
-      setExporting(false);
-    }
   };
 
   const handleRequestPageChange = (newPage) => {
@@ -469,21 +455,7 @@ const AuthenticatedApp = ({ user, logout }) => {
                       </motion.div>
                     )}
                   </AnimatePresence>
-                  <div className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border bg-muted">
-                        <Hourglass className="size-3.5 text-muted-foreground" />
-                      </span>
-                      <div className="text-sm">
-                        <p className="font-medium">Requests are kept for {retentionLabel(retentionDays)}</p>
-                        <p className="mt-0.5 text-muted-foreground">Older requests are deleted automatically within minutes and can&apos;t be recovered. Download a CSV to keep a copy.</p>
-                      </div>
-                    </div>
-                    <Button variant="outline" size="sm" onClick={() => handleExport(current)} disabled={exporting} className="self-start sm:self-auto">
-                      {exporting ? <Loader2 className="animate-spin" /> : <Download />}
-                      Download CSV
-                    </Button>
-                  </div>
+                  <RetentionCard webhook={current} retentionDays={retentionDays} />
                   {requestsLoading ? (
                     <RequestListSkeleton />
                   ) : (

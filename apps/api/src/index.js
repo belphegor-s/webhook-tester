@@ -11,6 +11,8 @@ import admin from './routes/admin.js';
 import webhooks from './routes/webhooks.js';
 import requests from './routes/requests.js';
 import stats from './routes/stats.js';
+import exportsRoute from './routes/exports.js';
+import webhookExports from './routes/webhookExports.js';
 import ingest from './routes/ingest.js';
 import { runCleanup } from './jobs/cleanup.js';
 
@@ -32,8 +34,10 @@ app.route('/api/auth', auth);
 app.route('/api/keys', keys);
 app.route('/api/stream', stream);
 app.route('/api/admin', admin);
+app.route('/api/exports', exportsRoute);
 // Nested resources are registered before the generic /:endpoint and /:id handlers.
 app.route('/api/webhooks/:endpoint/requests', requests);
+app.route('/api/webhooks/:endpoint/exports', webhookExports);
 app.route('/api/webhooks/:id/stats', stats);
 app.route('/api/webhooks', webhooks);
 app.route('/webhook', ingest);

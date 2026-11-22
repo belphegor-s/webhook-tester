@@ -30,7 +30,36 @@ Each app keeps its own `package.json` and lockfile, so both deploy exactly as be
 
 ### Admin
 
-Accounts whose verified GitHub email is listed in `ADMIN_EMAILS` (comma-separated var in `apps/api/wrangler.jsonc`, case-insensitive) get an **Admin** item in the account menu (`/?view=admin`): platform totals, requests per day for the last 14 days, and a searchable user list with each account's webhooks, requests, API keys and activity. It is read-only.
+Accounts whose verified GitHub email is listed in `ADMIN_EMAILS` (comma-separated var in `apps/api/wrangler.jsonc`, case-insensitive) get an **Admin** item in the account menu (`/?view=admin`): platform totals, requests per day for the last 14 days, and a searchable user list with each account's webhooks, requests, API keys and activity, the on-demand retention cleanup, and a data export.
+
+#### Data exports
+
+Exports are built on the server into R2 (`EXPORTS` bucket, `webhook-tester-exports`) and recorded in `data_exports` (migration `0005`): who asked, scope, dataset, filters, status, rows, bytes, D1 rows read, downloads. Files are downloadable for 7 days; records stay 90 days as the audit trail.
+
+- **Owners**: **Download CSV** above a webhook's requests (`POST /api/webhooks/:endpoint/exports`, session or API key) exports that webhook's stored requests, up to 100,000 rows, and lists the recent files under the notice.
+- **Admins**: **Admin → Export data** (`POST /api/admin/exports`, admin session) dumps any dataset across every account, up to 1,000,000 rows. **Export history** lists every export on the platform (`GET /api/admin/exports`).
+
+| Dataset | Filters |
+| --- | --- |
+| `requests` | `from`, `to`, `owner`, `unowned`, `webhook`, `method`, `status`, `ip`, `q` (body, query string, user agent) |
+| `webhooks` | `from`, `to`, `owner`, `unowned`, `webhook`, `q` (name, endpoint, description) |
+| `users` | `from`, `to`, `owner` (login), `q` (login, name, email) |
+| `api_keys` | `from`, `to`, `owner`, `q` (name, prefix) |
+| `stats` | `from`, `to` (by day), `owner`, `unowned`, `webhook` |
+
+`from`/`to` are UTC dates (`YYYY-MM-DD`, `to` inclusive) or ISO timestamps (`to` exclusive). `owner` is a GitHub login, `webhook` an endpoint or numeric id, `method` a comma list, `status` a code (`404`) or class (`4xx`). Owners can use `from`, `to`, `method`, `status`, `ip` and `q`.
+
+How a file is built (`src/jobs/exports.js`):
+
+- A file is a series of R2 objects `data-exports/<id>/<n>`, one per **slice**. A slice takes the export's lease, reads up to 2 keyset pages of 250 rows (`(created_at, id) < cursor`, newest first), writes one object and saves the cursor. Small exports finish in the slices run by the creating request. Larger ones continue on `POST /api/exports/:id/run` (the dashboard polls it), and the 5-minute cron resumes any running export nobody is polling. No single invocation runs long: Workers Free allows ~10 ms CPU, and formatting 1,000 rows takes ~8 ms.
+- A failed slice is retried. Three in a row mark the export `failed`. A lapsed lease (60 s) lets another caller take over.
+- `GET /api/exports/:id/download` streams the parts in order with an exact `Content-Length`. The dashboard hands that URL to the browser's download manager, so nothing is buffered in memory. Rows that arrive while an export is built are not included (keyset snapshot).
+- Pages stop at ~4M characters, and bodies, headers and query strings over 32 KB are fetched per row, so large captured bodies (D1 rows go up to 2 MB) can't exhaust Worker memory. Requests are read without joins. Webhook and owner details are looked up once per page, so an export reads about one D1 row per exported row plus the rows its filters skip.
+- Never exported: webhook secrets (only `has_secret`), API key hashes, sessions. Credential headers are redacted as in the dashboard, and `q` never searches headers, so it can't probe redacted values. Admin-scope exports are visible to admins only. Downloads refuse cross-site requests.
+- Cleanup: the cron deletes files past `expires_at` (status `expired`). `DELETE /api/exports/:id` removes one early (`deleted`), and deleting a webhook deletes its export files. As a backstop for anything missed (e.g. a deleted account), add a lifecycle rule: `npx wrangler r2 bucket lifecycle add webhook-tester-exports expire-exports data-exports/ --expire-days 8`.
+- Logs: `export_created`, `export_done`, `export_failed`, `export_download` (Workers Logs, with who and which filters).
+
+`GET /api/webhooks/:endpoint/requests/export.csv` still streams up to 10,000 rows in one response for scripts. It does all the work in one invocation, so prefer exports for anything large.
 
 `/api/admin/*` requires a dashboard session from an admin account; API keys never grant admin, and everyone else gets `404`.
 
@@ -70,6 +99,11 @@ curl -N https://hooks.procd.cc/api/stream -H "x-api-key: whk_..."
 | GET | `/api/stream` | session or key (SSE) |
 | GET | `/api/admin/overview`, `/api/admin/users?q=` | admin session |
 | POST | `/api/admin/cleanup` | admin session, runs retention cleanup now |
+| POST, GET | `/api/admin/exports` | admin session, start a dump / export history (see Data exports) |
+| POST, GET | `/api/webhooks/:endpoint/exports` | session or key, start / list a webhook's exports |
+| GET, DELETE | `/api/exports/:id` | owner (or admin), export status / delete the file |
+| POST | `/api/exports/:id/run` | owner (or admin), build the next slice |
+| GET | `/api/exports/:id/download` | owner (or admin), the file |
 | ANY | `/webhook/:endpoint` | public (webhook secret if set) |
 
 ### Data retention
@@ -83,7 +117,7 @@ D1 bills rows read and written, so captured requests don't live forever.
   A run's counts are logged as `cleanup {...}`. Any backlog beyond 200k rows per table is finished by the next runs. Runs with nothing to delete only touch the indexes, so the frequency costs almost nothing.
 - Admins can run it on demand: **Admin → Run cleanup now**, or `POST /api/admin/cleanup` (admin session). The response has the deleted counts per table.
 - Users see the window in the dashboard (banner above each request list, an "Auto-deletes" time on every request, the new-webhook dialog), on the landing FAQ, the privacy policy and the API docs. Change the var **and** `REQUEST_RETENTION_DAYS` in `apps/web/src/lib/config.js` together; the dashboard banner reads the live value from the API (`retention_days`).
-- **Download CSV** (dashboard, or `GET /api/webhooks/:endpoint/requests/export.csv`) streams a webhook's stored requests newest first, up to 10,000 rows: UTF-8 with BOM, RFC 4180 quoting, credential headers redacted, formula-like cells prefixed with `'`.
+- **Download CSV** builds an export of the webhook's stored requests in R2 (see Data exports): UTF-8 with BOM, RFC 4180 quoting, credential headers redacted, formula-like cells prefixed with `'`.
 - Migration `0004` adds `webhooks.request_count` / `last_request_at`, kept current by ingest (+1, in the same batch as the insert) and the cleanup (−n via `DELETE … RETURNING`). The webhook list, request list totals and admin views read these instead of counting `webhook_requests`: the old webhook-list query read every stored request twice (82k rows per load at 41k requests) and alone exhausted D1's 5M/day free reads. **Deploy order: `db:migrate:remote` first, then `deploy:api`** (ingest writes the new columns).
 - Migration `0003` adds a `(webhook_id, created_at)` index, so listing a page (and the dashboard's 5s poll) reads one page of rows instead of scanning and sorting every request of the webhook.
 

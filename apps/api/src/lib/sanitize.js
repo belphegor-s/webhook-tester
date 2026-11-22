@@ -7,17 +7,20 @@ export const sanitizeWebhook = (webhook) => {
 	return { ...rest, has_secret: Boolean(secret) };
 };
 
-export const sanitizeRequest = (request) => {
+// Parses stored request headers and masks credential headers. Malformed JSON yields an empty object.
+export const redactedHeaders = (raw) => {
 	let headers;
 	try {
-		headers = JSON.parse(request.headers || '{}');
+		headers = JSON.parse(raw || '{}');
 	} catch {
 		headers = {};
 	}
+	if (!headers || typeof headers !== 'object' || Array.isArray(headers)) headers = {};
 
 	for (const key of SENSITIVE_HEADERS) {
 		if (headers[key]) headers[key] = '<redacted>';
 	}
-
-	return { ...request, headers: JSON.stringify(headers) };
+	return headers;
 };
+
+export const sanitizeRequest = (request) => ({ ...request, headers: JSON.stringify(redactedHeaders(request.headers)) });

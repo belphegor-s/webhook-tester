@@ -6,6 +6,8 @@ import { generateEndpoint } from '../lib/endpoint.js';
 import { sanitizeWebhook } from '../lib/sanitize.js';
 import { publish } from '../lib/realtime.js';
 import { countWebhooks, deleteWebhook, findUserWebhookByEndpoint, insertWebhook, listWebhooks, updateWebhook } from '../db/webhooks.js';
+import { listWebhookExportFiles } from '../db/dataExports.js';
+import { deleteExportFiles } from '../jobs/exports.js';
 
 // Mounted under /api/webhooks
 const webhooks = new Hono();
@@ -80,8 +82,13 @@ webhooks.delete('/:id', async (c) => {
 	if (!id) return errorResponse('Invalid webhook id', 400);
 
 	try {
+		// Export files hold copies of the webhook's requests, so they go with it. Rows cascade; R2 objects don't.
+		const files = await listWebhookExportFiles(c.env.DB, id);
 		const deleted = await deleteWebhook(c.env.DB, c.get('user').id, id);
-		if (deleted) publish(c, c.get('user').id, { type: 'webhook.deleted', webhook_id: id });
+		if (deleted) {
+			publish(c, c.get('user').id, { type: 'webhook.deleted', webhook_id: id });
+			if (files.length) c.executionCtx.waitUntil(deleteExportFiles(c.env.EXPORTS, files).catch((err) => console.error('delete webhook export files', err)));
+		}
 		return deleted ? jsonResponse({ message: 'Webhook deleted successfully' }) : errorResponse('Webhook not found', 404);
 	} catch (err) {
 		console.error('delete webhook', err);

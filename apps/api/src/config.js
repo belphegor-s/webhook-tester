@@ -57,3 +57,21 @@ export const CLEANUP_MAX_BATCHES = 40;
 // CSV export: rows fetched per D1 query, and the most rows one export returns (newest first).
 export const EXPORT_CHUNK_SIZE = 500;
 export const MAX_EXPORT_ROWS = 10_000;
+
+// Data exports (src/jobs/exports.js). A file is built in slices: each call reads up to EXPORT_PAGES_PER_SLICE pages of
+// EXPORT_PAGE_ROWS rows and writes one R2 object, so no single invocation runs long (Workers Free allows ~10 ms CPU
+// and formatting 1,000 rows takes about 8 ms). Pages also stop at EXPORT_PAGE_CHARS: D1 rows go up to 2 MB, and a
+// page of large captured bodies must not exhaust Worker memory.
+export const EXPORT_PAGE_ROWS = 250;
+export const EXPORT_PAGES_PER_SLICE = 2;
+export const EXPORT_PAGE_CHARS = 4 * 1024 * 1024;
+export const EXPORT_SLICE_CHARS = 8 * 1024 * 1024;
+// A slice's lease. A run that dies keeps the export until it lapses; then the cron (or the next poll) resumes it.
+export const EXPORT_LEASE_SECONDS = 60;
+export const EXPORT_MAX_ATTEMPTS = 3;
+// Files are downloadable for this long, then deleted. Records stay for EXPORT_RECORD_RETENTION_DAYS (audit trail).
+export const EXPORT_FILE_TTL_DAYS = 7;
+export const EXPORT_RECORD_RETENTION_DAYS = 90;
+export const EXPORT_MAX_ROWS_WEBHOOK = 100_000;
+export const EXPORT_MAX_ROWS_ADMIN = 1_000_000;
+export const EXPORT_MAX_RUNNING_PER_USER = 3;

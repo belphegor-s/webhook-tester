@@ -1,4 +1,5 @@
-import { CLEANUP_BATCH_SIZE, CLEANUP_MAX_BATCHES, STATS_RETENTION_DAYS, retentionDays } from '../config.js';
+import { CLEANUP_BATCH_SIZE, CLEANUP_MAX_BATCHES, EXPORT_RECORD_RETENTION_DAYS, STATS_RETENTION_DAYS, retentionDays } from '../config.js';
+import { advanceStalledExports, expireExports } from './exports.js';
 
 // Deletes rows matching `where` in batches of CLEANUP_BATCH_SIZE until none are left or the batch budget runs out.
 // Whatever is left over is picked up by the next run. Returns the number of rows deleted.
@@ -51,6 +52,12 @@ export const runCleanup = async (env, trigger = 'cron') => {
 		test_requests: () => deleteInBatches(DB, 'test_requests', `created_at < datetime('now', ?)`, [`-${days} days`]),
 		stats: () => deleteInBatches(DB, 'webhook_stats', `date < date('now', ?)`, [`-${STATS_RETENTION_DAYS} days`]),
 		sessions: () => deleteInBatches(DB, 'sessions', `expires_at <= datetime('now')`, []),
+		// Export files past their expiry, then audit records of removed files older than the record retention.
+		exports: () => expireExports(env),
+		export_records: () =>
+			deleteInBatches(DB, 'data_exports', `status IN ('expired', 'deleted') AND created_at < datetime('now', ?)`, [`-${EXPORT_RECORD_RETENTION_DAYS} days`]),
+		// Not a deletion: resumes exports whose browser went away, so they still finish.
+		export_slices: () => advanceStalledExports(env),
 	};
 
 	const started = Date.now();

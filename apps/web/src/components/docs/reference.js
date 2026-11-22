@@ -154,9 +154,9 @@ export const ENDPOINTS = [
     group: 'requests',
     method: 'GET',
     path: '/api/webhooks/{endpoint}/requests/export.csv',
-    title: 'Export requests as CSV',
+    title: 'Export requests as CSV (direct)',
     summary:
-      "Downloads the stored requests as a UTF-8 CSV file, newest first, up to 10,000 rows. Fields follow RFC 4180, credential headers are `<redacted>`, and a cell a spreadsheet would run as a formula gets a leading `'`. `X-Total-Count`, `X-Export-Count` and `X-Export-Truncated` say how many rows were stored and returned. " +
+      "Streams the stored requests in one response. For anything beyond a few thousand rows, prefer creating an export (below): it is built on the server and can be downloaded again for 7 days. Downloads the stored requests as a UTF-8 CSV file, newest first, up to 10,000 rows. Fields follow RFC 4180, credential headers are `<redacted>`, and a cell a spreadsheet would run as a formula gets a leading `'`. `X-Total-Count`, `X-Export-Count` and `X-Export-Truncated` say how many rows were stored and returned. " +
       retention,
     params: [{ name: 'endpoint', in: 'path', type: 'string', required: true, desc: 'The endpoint slug.' }],
     example: { path: `/api/webhooks/${ENDPOINT}/requests/export.csv`, download: 'requests.csv' },
@@ -165,6 +165,70 @@ export const ENDPOINTS = [
       contentType: 'text/csv',
       text: `"id","received_at","method","ip_address","user_agent","response_time_ms","status_code","query_params","headers","body"
 1287,"2026-09-25T09:41:12Z","POST","203.0.113.7","Stripe/1.0",38,200,"{""source"":""stripe""}","{""content-type"":""application/json"",""authorization"":""<redacted>""}","{""type"":""invoice.paid"",""id"":""evt_1Q""}"`,
+    },
+  },
+  {
+    id: 'create-export',
+    group: 'requests',
+    method: 'POST',
+    path: '/api/webhooks/{endpoint}/exports',
+    title: 'Create an export',
+    summary:
+      "Builds a file of the stored requests on the server, newest first, and keeps it for 7 days. Small exports are `done` in the response; larger ones come back `running`: call the run endpoint until `status` is `done`, then download it. CSV follows RFC 4180 with a UTF-8 BOM, credential headers are `<redacted>`, and a cell a spreadsheet would run as a formula gets a leading `'`. Up to 100,000 rows.",
+    params: [
+      { name: 'endpoint', in: 'path', type: 'string', required: true, desc: 'The endpoint slug.' },
+      { name: 'format', in: 'body', type: 'string', desc: '`csv` (default) or `ndjson`, one JSON object per line.' },
+      { name: 'from', in: 'body', type: 'string', desc: 'UTC date `YYYY-MM-DD` or ISO timestamp. Only requests at or after it.' },
+      { name: 'to', in: 'body', type: 'string', desc: 'UTC date (inclusive) or ISO timestamp (exclusive).' },
+      { name: 'method', in: 'body', type: 'string', desc: 'Comma-separated methods, e.g. `POST,PUT`.' },
+      { name: 'status', in: 'body', type: 'string', desc: 'Exact code (`404`) or class (`4xx`).' },
+      { name: 'q', in: 'body', type: 'string', desc: 'Text in the body, query string or user agent. Up to 200 characters.' },
+    ],
+    example: { method: 'POST', path: `/api/webhooks/${ENDPOINT}/exports`, body: { format: 'csv', from: '2026-09-20' } },
+    response: {
+      status: 201,
+      body: {
+        id: 'k3v9x2m4q8w1z7c5b6n0aa',
+        scope: 'webhook',
+        dataset: 'requests',
+        format: 'csv',
+        filters: { from: '2026-09-20 00:00:00', webhook: '42' },
+        filename: 'Stripe-events-requests-2026-09-25.csv',
+        status: 'done',
+        rows: 64,
+        bytes: 18342,
+        truncated: false,
+        expires_at: '2026-10-02T09:41:12Z',
+        download_url: '/api/exports/k3v9x2m4q8w1z7c5b6n0aa/download',
+      },
+    },
+  },
+  {
+    id: 'run-export',
+    group: 'requests',
+    method: 'POST',
+    path: '/api/exports/{id}/run',
+    title: 'Continue an export',
+    summary:
+      'Builds the next slice of a `running` export and returns it with `advanced: true`. `advanced: false` while it is still running means another call is working on it: wait a second and ask again. Exports nobody polls are finished in the background within minutes.',
+    params: [{ name: 'id', in: 'path', type: 'string', required: true, desc: 'The export id.' }],
+    example: { method: 'POST', path: '/api/exports/k3v9x2m4q8w1z7c5b6n0aa/run' },
+    response: { status: 200, body: { id: 'k3v9x2m4q8w1z7c5b6n0aa', status: 'running', rows: 1500, bytes: 412870, advanced: true } },
+  },
+  {
+    id: 'download-export',
+    group: 'requests',
+    method: 'GET',
+    path: '/api/exports/{id}/download',
+    title: 'Download an export',
+    summary: 'Streams a `done` export with its filename and exact size. `409` while it is still running, `410` once it has expired or been deleted. `GET /api/webhooks/{endpoint}/exports` lists the last 10 exports of a webhook, and `DELETE /api/exports/{id}` deletes the file early.',
+    params: [{ name: 'id', in: 'path', type: 'string', required: true, desc: 'The export id.' }],
+    example: { path: '/api/exports/k3v9x2m4q8w1z7c5b6n0aa/download', download: 'requests.csv' },
+    response: {
+      status: 200,
+      contentType: 'text/csv',
+      text: `"id","received_at","webhook_id","webhook_endpoint","webhook_name","owner_id","owner_login","method","ip_address","user_agent","response_time_ms","status_code","query_params","headers","body"
+1287,"2026-09-25T09:41:12Z",42,"${ENDPOINT}","Stripe events",7,"octocat","POST","203.0.113.7","Stripe/1.0",38,200,"{""source"":""stripe""}","{""content-type"":""application/json"",""authorization"":""<redacted>""}","{""type"":""invoice.paid"",""id"":""evt_1Q""}"`,
     },
   },
   {

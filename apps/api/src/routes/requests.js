@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { EXPORT_CHUNK_SIZE, MAX_EXPORT_ROWS, retentionDays } from '../config.js';
-import { errorResponse, jsonResponse } from '../lib/http.js';
+import { errorResponse, jsonResponse, safeFilename } from '../lib/http.js';
 import { paginated, parsePagination } from '../lib/pagination.js';
 import { sanitizeRequest } from '../lib/sanitize.js';
 import { CSV_BOM, csvRow } from '../lib/csv.js';
+import { isoUtc } from '../lib/time.js';
 import { findUserWebhookByEndpoint } from '../db/webhooks.js';
 import { listRequests, listRequestsPage } from '../db/requests.js';
 
@@ -28,15 +29,10 @@ requests.get('/', async (c) => {
 
 const CSV_COLUMNS = ['id', 'received_at', 'method', 'ip_address', 'user_agent', 'response_time_ms', 'status_code', 'query_params', 'headers', 'body'];
 
-// SQLite CURRENT_TIMESTAMP ("YYYY-MM-DD HH:MM:SS", UTC) to ISO 8601 with an explicit zone.
-const isoUtc = (value) => (typeof value === 'string' && value.length === 19 ? `${value.replace(' ', 'T')}Z` : value);
-
 const toCsvRow = (row) => {
 	const r = sanitizeRequest(row);
 	return csvRow([r.id, isoUtc(r.created_at), r.method, r.ip_address, r.user_agent, r.response_time, r.status_code, r.query_params, r.headers, r.body]);
 };
-
-const safeFilename = (text) => text.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'webhook';
 
 // Every stored request for one webhook as CSV, newest first, up to MAX_EXPORT_ROWS. Credential headers are
 // redacted exactly as in the JSON API. Rows are streamed page by page, so memory stays flat.

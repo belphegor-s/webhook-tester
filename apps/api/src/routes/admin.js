@@ -1,12 +1,16 @@
 import { Hono } from 'hono';
-import { errorResponse, jsonResponse } from '../lib/http.js';
+import { errorResponse, jsonResponse, readJson } from '../lib/http.js';
 import { paginated, parsePagination } from '../lib/pagination.js';
 import { requireAdmin } from '../middleware/auth.js';
-import { retentionDays } from '../config.js';
+import { EXPORT_MAX_ROWS_ADMIN, retentionDays } from '../config.js';
 import { runCleanup } from '../jobs/cleanup.js';
+import { FilterError, activeFilters, parseFilters } from '../lib/exportFilters.js';
+import { DATASETS, FORMATS } from '../db/export.js';
+import { listAllExports, publicExport } from '../db/dataExports.js';
+import { createExport } from './exports.js';
 import { countUsers, getDailyRequests, getTotals, listUsers } from '../db/admin.js';
 
-// Mounted under /api/admin. Read-only, platform-wide. Non-admins get 404 so the surface isn't advertised.
+// Mounted under /api/admin. Platform-wide; the writes are the on-demand cleanup and exports. Non-admins get 404 so the surface isn't advertised.
 const admin = new Hono();
 
 admin.use('*', requireAdmin);
@@ -54,6 +58,55 @@ admin.post('/cleanup', async (c) => {
 	} catch (err) {
 		console.error('admin cleanup', err);
 		return errorResponse('Cleanup failed', 500);
+	}
+});
+
+// Starts a filtered dump of any dataset, built in R2 (see src/jobs/exports.js).
+// Body: { dataset, format?: 'csv' | 'ndjson', max_rows?, from?, to?, owner?, unowned?, webhook?, method?, status?, ip?, q? }
+admin.post('/exports', async (c) => {
+	const input = (await readJson(c)) ?? {};
+	const dataset = String(input.dataset ?? '');
+	const ds = Object.hasOwn(DATASETS, dataset) ? DATASETS[dataset] : null;
+	if (!ds) return errorResponse(`dataset must be one of: ${Object.keys(DATASETS).join(', ')}`, 400);
+	const format = String(input.format ?? 'csv').toLowerCase();
+	if (!FORMATS[format]) return errorResponse('format must be csv or ndjson', 400);
+	const maxRows = input.max_rows === undefined ? EXPORT_MAX_ROWS_ADMIN : Number(input.max_rows);
+	if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > EXPORT_MAX_ROWS_ADMIN) return errorResponse(`max_rows must be 1 to ${EXPORT_MAX_ROWS_ADMIN}`, 400);
+
+	let filters;
+	try {
+		const { dataset: _d, format: _f, max_rows: _m, ...rest } = input;
+		filters = activeFilters(parseFilters(rest, ds));
+	} catch (err) {
+		if (err instanceof FilterError) return errorResponse(err.message, 400);
+		throw err;
+	}
+
+	try {
+		const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+		return await createExport(c, {
+			scope: 'admin',
+			dataset,
+			format,
+			filters,
+			filename: `webhook-tester-${dataset.replace('_', '-')}-${stamp}.${FORMATS[format].ext}`,
+			maxRows,
+		});
+	} catch (err) {
+		console.error('admin export', err);
+		return errorResponse('Failed to start export', 500);
+	}
+});
+
+// Every export on the platform (admin and webhook owners'), newest first: the export audit trail.
+admin.get('/exports', async (c) => {
+	const page = parsePagination(c);
+	try {
+		const { rows, total } = await listAllExports(c.env.DB, page);
+		return jsonResponse(paginated(rows.map(publicExport), total, page));
+	} catch (err) {
+		console.error('admin exports', err);
+		return errorResponse('Failed to load exports', 500);
 	}
 });
 

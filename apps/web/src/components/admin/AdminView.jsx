@@ -8,6 +8,8 @@ import { Input } from '../ui/Input';
 import { Skeleton } from '../ui/Skeleton';
 import { Pagination } from '../ui/Pagination';
 import { RequestsChart } from './RequestsChart';
+import { ExportPanel } from './ExportPanel';
+import { ExportHistory } from './ExportHistory';
 import { formatRelative } from '../../utils/formatRelative';
 import { formatUserDate } from '../../utils/formatUserDate';
 import { cn } from '../../lib/utils';
@@ -56,6 +58,7 @@ const CLEANUP_STEPS = [
   ['stats', 'daily stats'],
   ['sessions', 'expired sessions'],
   ['test_requests', 'test requests'],
+  ['exports', 'expired export files'],
 ];
 
 const describeCleanup = (result) => {
@@ -104,6 +107,7 @@ const CleanupPanel = ({ retentionDays, onDone }) => {
 
 export function AdminView({ currentUserId }) {
   const [query, setQuery] = useState('');
+  const [exportsVersion, setExportsVersion] = useState(0);
   const search = useDebounced(query.trim(), 300);
   const { overview, error: overviewError, loading: overviewLoading, refresh: refreshOverview } = useAdminOverview();
   const { users, total, totalPages, page, setPage, loading: usersLoading, error: usersError, refresh: refreshUsers } = useAdminUsers(search);
@@ -116,7 +120,7 @@ export function AdminView({ currentUserId }) {
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Admin</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Usage across every account.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Usage and data across every account.</p>
         </div>
         <Button
           variant="outline"
@@ -163,6 +167,8 @@ export function AdminView({ currentUserId }) {
           refreshUsers();
         }}
       />
+
+      <ExportPanel onExported={() => setExportsVersion((v) => v + 1)} />
 
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -264,6 +270,8 @@ export function AdminView({ currentUserId }) {
 
         <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </section>
+
+      <ExportHistory refreshKey={exportsVersion} />
     </div>
   );
 }

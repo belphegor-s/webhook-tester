@@ -2,7 +2,7 @@ import { List } from './List';
 import { retentionLabel } from '../../lib/config';
 
 export const CONTACT_EMAIL = 'hello@ayushsharma.me';
-export const LEGAL_UPDATED = 'November 21, 2026';
+export const LEGAL_UPDATED = 'November 22, 2026';
 
 const terms = {
   path: '/terms',
@@ -117,7 +117,10 @@ const privacy = {
       body: (
         <>
           <p>Your webhooks and their requests are visible only to your account. Credential headers such as <code>Authorization</code> and <code>x-api-key</code> are redacted whenever requests are shown.</p>
-          <p>The operator has an admin view listing each account&apos;s profile and usage counts. It does not show the contents of your requests.</p>
+          <p>
+            The operator has an admin view listing each account&apos;s profile and usage counts. From it, the operator can export stored data, including captured requests, to investigate abuse,
+            answer support and data requests, and keep backups. Exports leave credential headers redacted, never include webhook secrets or API key hashes, and every export is recorded.
+          </p>
         </>
       ),
     },
@@ -135,7 +138,7 @@ const privacy = {
         <List
           items={[
             <>
-              <strong>Cloudflare</strong> runs the API, database and live updates, and keeps short-lived request logs.
+              <strong>Cloudflare</strong> runs the API, database, export file storage and live updates, and keeps short-lived request logs.
             </>,
             <>
               <strong>Vercel</strong> hosts the dashboard.
@@ -152,7 +155,8 @@ const privacy = {
       body: (
         <p>
           Captured requests, with their headers, bodies, query parameters, IP addresses and user agents, are kept for {retentionLabel()} and then permanently deleted by a cleanup job that runs every 5 minutes. Download
-          them as CSV from the dashboard if you need to keep them longer. Daily request counts are kept for 90 days. Deleting a webhook immediately removes its requests and stats. Sessions end when
+          them as CSV from the dashboard if you need to keep them longer. Export files are stored for 7 days so you can download them again, then deleted; a record of each export (who, when, which
+          filters, how many rows) is kept for 90 days. Daily request counts are kept for 90 days. Deleting a webhook immediately removes its requests, stats and export files. Sessions end when
           you log out and expire after 30 days. Deleting your account removes everything tied to it.
         </p>
       ),
